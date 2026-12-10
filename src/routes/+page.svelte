@@ -1,13 +1,8 @@
 <script lang="ts">
-	type Priority = 'high' | 'medium' | 'low';
-	type Filter = 'all' | 'open' | 'done';
-
-	type Task = {
-		id: number;
-		title: string;
-		done: boolean;
-		priority: Priority;
-	};
+	import Card from '#lib/components/Card.svelte';
+	import TaskItem from '#lib/components/TaskItem.svelte';
+	import TaskStats from '#lib/components/TaskStats.svelte';
+	import type { Filter, Priority, Task } from '../lib/types';
 
 	function createInitialTasks(): Task[] {
 		return [
@@ -80,6 +75,11 @@
 		addTask();
 	}
 
+	function toggleTask(id: number) {
+		const task = tasks.find((task) => task.id === id);
+		if (task) task.done = !task.done;
+	}
+
 	function deleteTask(id: number) {
 		tasks = tasks.filter((task) => task.id !== id);
 	}
@@ -100,9 +100,11 @@
 <h1>Task Board</h1>
 <p>Our team's tasks</p>
 
-<p>Total: {total} · Done: {done} · Left: {left}</p>
-<p>Progress: {progress}%</p>
-<p>{left === 0 ? 'All done!' : `${left} tasks to go`}</p>
+<Card title="Stats">
+	<TaskStats {total} {done} {left} />
+	<p>Progress: {progress}%</p>
+	<p>{left === 0 ? 'All done!' : `${left} tasks to go`}</p>
+</Card>
 
 <form onsubmit={handleSubmit}>
 	<input
@@ -120,34 +122,25 @@
 </form>
 <p>characters: {newTitle.length}/60</p>
 
-<div class="filters">
-	<button class:active={filter === 'all'} onclick={() => (filter = 'all')}>All</button>
-	<button class:active={filter === 'open'} onclick={() => (filter = 'open')}>Open</button>
-	<button class:active={filter === 'done'} onclick={() => (filter = 'done')}>Done</button>
-</div>
+<Card title="Tasks">
+	<div class="filters">
+		<button class:active={filter === 'all'} onclick={() => (filter = 'all')}>All</button>
+		<button class:active={filter === 'open'} onclick={() => (filter = 'open')}>Open</button>
+		<button class:active={filter === 'done'} onclick={() => (filter = 'done')}>Done</button>
+	</div>
 
-{#if tasks.length === 0}
-	<p>No tasks yet - add one above</p>
-{:else if visibleTasks.length === 0}
-	<p>No tasks found for this filter</p>
-{:else}
-	<ul>
-		{#each visibleTasks as task (task.id)}
-			<li>
-				<input type="checkbox" bind:checked={task.done} aria-label={`Mark "${task.title}" done`} />
-				<span class:done={task.done}>{task.title}</span>
-				{#if task.priority === 'high'}
-					<span class="priority high">! High</span>
-				{:else if task.priority === 'medium'}
-					<span class="priority medium">Medium</span>
-				{:else}
-					<span class="priority low">Low</span>
-				{/if}
-				<button type="button" onclick={() => deleteTask(task.id)}>Delete</button>
-			</li>
-		{/each}
-	</ul>
-{/if}
+	{#if tasks.length === 0}
+		<p>No tasks yet - add one above</p>
+	{:else if visibleTasks.length === 0}
+		<p>No tasks found for this filter</p>
+	{:else}
+		<ul>
+			{#each visibleTasks as task (task.id)}
+				<TaskItem {task} onToggle={toggleTask} onDelete={deleteTask} />
+			{/each}
+		</ul>
+	{/if}
+</Card>
 
 <button onclick={addSampleTask}>Add sample task</button>
 <button onclick={markFirstOpenTaskDone}>Mark first open task done</button>
@@ -159,25 +152,6 @@
 		padding: 0;
 	}
 
-	li {
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
-		padding: 0.25rem 0;
-	}
-
-	.done {
-		text-decoration: line-through;
-		color: #888;
-	}
-
-	.priority {
-		font-size: 0.8rem;
-		padding: 0 0.4rem;
-		border-radius: 0.25rem;
-		background: #eee;
-	}
-
 	.filters {
 		display: flex;
 		gap: 0.25rem;
@@ -187,13 +161,5 @@
 	.filters button.active {
 		background: #333;
 		color: #fff;
-	}
-
-	.high {
-		color: #b00;
-	}
-
-	.low {
-		color: #555;
 	}
 </style>
