@@ -20,6 +20,9 @@
 	let nextId = $state(4);
 	let nextSampleNumber = $state(1);
 
+	// $state holds what the user types, so the input and Add button stay in sync.
+	let newTitle = $state('');
+
 	// $derived is a value computed from other reactive values;
 	// it recalculates automatically whenever tasks change.
 	let total = $derived(tasks.length);
@@ -49,6 +52,17 @@
 		if (task) task.done = true;
 	}
 
+	function addTask() {
+		const title = newTitle.trim();
+		if (!title) return;
+		tasks.push({ id: nextId++, title, done: false });
+		newTitle = '';
+	}
+
+	function handleKeydown(event: KeyboardEvent) {
+		if (event.key === 'Enter') addTask();
+	}
+
 	function resetTasks() {
 		tasks = createInitialTasks();
 		nextId = 4;
@@ -61,6 +75,18 @@
 
 <p>Total: {total} · Done: {done} · Left: {left}</p>
 <p>Progress: {progress}%</p>
+<p>{left === 0 ? 'All done!' : `${left} tasks to go`}</p>
+
+<div>
+	<input
+		bind:value={newTitle}
+		maxlength={60}
+		placeholder={tasks.length === 0 ? 'Add your first task' : 'Enter a task title'}
+		onkeydown={handleKeydown}
+	/>
+	<button onclick={addTask} disabled={!newTitle.trim()}>Add</button>
+</div>
+<p>characters: {newTitle.length}/60</p>
 
 <button onclick={addSampleTask}>Add sample task</button>
 <button onclick={markFirstOpenTaskDone}>Mark first open task done</button>
