@@ -1,5 +1,6 @@
 <script lang="ts">
 	import favicon from '#lib/assets/favicon.svg';
+	import { page } from '$app/state';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
@@ -15,7 +16,15 @@
 
 <div class="app" class:dark>
 	<header>
-		<h1>Task Board</h1>
+		<div class="brand">
+			<h1>Task Board</h1>
+			<nav aria-label="Main">
+				<a href="/" aria-current={page.url.pathname === '/' ? 'page' : undefined}>Board</a>
+				<a href="/about" aria-current={page.url.pathname === '/about' ? 'page' : undefined}
+					>About</a
+				>
+			</nav>
+		</div>
 		<button type="button" class="theme-toggle" aria-pressed={dark} onclick={() => (dark = !dark)}>
 			{dark ? 'Light Mode' : 'Dark Mode'}
 		</button>
@@ -94,6 +103,33 @@
 	header h1 {
 		margin: 0;
 		font-size: 1.4rem;
+	}
+
+	.brand {
+		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: 0.5rem 1.25rem;
+	}
+
+	nav {
+		display: flex;
+		gap: 1rem;
+	}
+
+	nav a {
+		color: var(--color-muted);
+		text-decoration: none;
+		font-size: 0.95rem;
+	}
+
+	nav a:hover {
+		color: var(--color-accent);
+	}
+
+	nav a[aria-current='page'] {
+		color: var(--color-text);
+		font-weight: 600;
 	}
 
 	.theme-toggle {

@@ -23,7 +23,7 @@
 		onchange={() => onToggle(task.id)}
 		aria-label={`Mark "${task.title}" done`}
 	/>
-	<span class="title">{task.title}</span>
+	<a class="title" href={`/tasks/${task.id}`}>{task.title}</a>
 	<span
 		class="priority"
 		class:high={task.priority === 'high'}
@@ -44,6 +44,12 @@
 	.title {
 		flex: 1;
 		min-width: 0;
+		color: inherit;
+		text-decoration: none;
+	}
+
+	.title:hover {
+		text-decoration: underline;
 	}
 
 	.done .title {

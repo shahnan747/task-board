@@ -2,18 +2,12 @@
 	import Card from '#lib/components/Card.svelte';
 	import TaskItem from '#lib/components/TaskItem.svelte';
 	import TaskStats from '#lib/components/TaskStats.svelte';
+	import { createInitialTasks, tasks as sampleTasks } from '../lib/data/tasks';
 	import type { Filter, Priority, Task } from '../lib/types';
 
-	function createInitialTasks(): Task[] {
-		return [
-			{ id: 1, title: 'Set up the project', done: true, priority: 'high' },
-			{ id: 2, title: 'Build the task board', done: false, priority: 'medium' },
-			{ id: 3, title: 'Review the first pull request', done: false, priority: 'low' }
-		];
-	}
-
 	// $state makes a variable reactive: changing it re-renders the page.
-	let tasks = $state<Task[]>(createInitialTasks());
+	// It wraps the shared in-memory array, so /tasks/[id] sees the same tasks.
+	let tasks = $state<Task[]>(sampleTasks);
 
 	// $state is also used for the counters, since they change over time.
 	let nextId = $state(4);
@@ -90,7 +84,9 @@
 	}
 
 	function resetTasks() {
-		tasks = createInitialTasks();
+		// Splice the shared array instead of replacing it, so the detail route
+		// still reads the same data.
+		tasks.splice(0, tasks.length, ...createInitialTasks());
 		nextId = 4;
 		nextSampleNumber = 1;
 		newPriority = 'medium';
