@@ -3,15 +3,22 @@
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
+
+	// The theme lives here because the whole page (header, main, footer and
+	// every component inside main) is rendered from this layout.
+	let dark = $state(false);
 </script>
 
 <svelte:head>
 	<link rel="icon" href={favicon} />
 </svelte:head>
 
-<div class="app">
+<div class="app" class:dark>
 	<header>
 		<h1>Task Board</h1>
+		<button type="button" class="theme-toggle" aria-pressed={dark} onclick={() => (dark = !dark)}>
+			{dark ? 'Light Mode' : 'Dark Mode'}
+		</button>
 	</header>
 
 	<main>
@@ -24,24 +31,104 @@
 </div>
 
 <style>
+	:global(:root) {
+		--color-bg: #f4f5f7;
+		--color-surface: #fff;
+		--color-border: #e2e4e9;
+		--color-text: #1f2328;
+		--color-muted: #6b7280;
+		--color-accent: #2f6fed;
+		--color-accent-contrast: #fff;
+		--priority-high: #c62828;
+		--priority-high-bg: #fdecea;
+		--priority-medium: #c05600;
+		--priority-medium-bg: #fff3e0;
+		--priority-low: #2e7d32;
+		--priority-low-bg: #e8f5e9;
+		--radius: 0.6rem;
+		--shadow: 0 1px 2px rgba(16, 24, 40, 0.06), 0 4px 12px rgba(16, 24, 40, 0.06);
+	}
+
+	:global(body) {
+		margin: 0;
+		background: var(--color-bg);
+	}
+
 	.app {
 		display: flex;
 		flex-direction: column;
 		min-height: 100vh;
 		font-family: sans-serif;
+		background: var(--color-bg);
+		color: var(--color-text);
+		color-scheme: light;
+	}
+
+	/* Dark theme: re-declare the colour tokens so every component that reads
+	   them flips with the container class. */
+	.app.dark {
+		--color-bg: #0e1116;
+		--color-surface: #171b22;
+		--color-border: #2a303a;
+		--color-text: #e6e9ee;
+		--color-muted: #98a1ad;
+		--color-accent: #6b9bff;
+		--color-accent-contrast: #0b0e13;
+		color-scheme: dark;
 	}
 
 	header,
 	footer {
 		padding: 1rem;
-		background: #f4f4f4;
+		background: var(--color-surface);
+		border-bottom: 1px solid var(--color-border);
+	}
+
+	header {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 1rem;
+	}
+
+	header h1 {
+		margin: 0;
+		font-size: 1.4rem;
+	}
+
+	.theme-toggle {
+		padding: 0.45rem 0.8rem;
+		border: 1px solid var(--color-border);
+		border-radius: 0.4rem;
+		background: var(--color-bg);
+		color: var(--color-text);
+		font: inherit;
+		font-size: 0.9rem;
+		cursor: pointer;
+	}
+
+	.theme-toggle:hover {
+		border-color: var(--color-accent);
+		color: var(--color-accent);
 	}
 
 	footer {
 		margin-top: auto;
+		border-bottom: none;
+		border-top: 1px solid var(--color-border);
+	}
+
+	footer p {
+		margin: 0;
+		color: var(--color-muted);
+		font-size: 0.9rem;
 	}
 
 	main {
+		width: 100%;
+		max-width: 44rem;
+		margin: 0 auto;
 		padding: 1rem;
+		box-sizing: border-box;
 	}
 </style>

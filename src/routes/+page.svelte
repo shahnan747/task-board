@@ -142,14 +142,74 @@
 	{/if}
 </Card>
 
-<button onclick={addSampleTask}>Add sample task</button>
-<button onclick={markFirstOpenTaskDone}>Mark first open task done</button>
-<button onclick={resetTasks}>Reset</button>
+<div class="actions">
+	<button onclick={addSampleTask}>Add sample task</button>
+	<button onclick={markFirstOpenTaskDone}>Mark first open task done</button>
+	<button onclick={resetTasks}>Reset</button>
+</div>
 
 <style>
+	h1 {
+		margin: 0 0 0.25rem;
+		font-size: 1.6rem;
+	}
+
+	p {
+		color: var(--color-muted);
+	}
+
+	form {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem;
+		align-items: center;
+		margin: 1rem 0 0.25rem;
+	}
+
+	form input,
+	form select {
+		padding: 0.5rem 0.6rem;
+		border: 1px solid var(--color-border);
+		border-radius: 0.4rem;
+		background: var(--color-surface);
+		color: var(--color-text);
+		font: inherit;
+	}
+
+	form input {
+		flex: 1 1 14rem;
+		min-width: 0;
+	}
+
+	button {
+		padding: 0.45rem 0.8rem;
+		border: 1px solid var(--color-border);
+		border-radius: 0.4rem;
+		background: var(--color-surface);
+		color: var(--color-text);
+		font: inherit;
+		cursor: pointer;
+	}
+
+	button:hover {
+		border-color: var(--color-accent);
+	}
+
+	button:disabled {
+		opacity: 0.5;
+		cursor: not-allowed;
+	}
+
+	form button[type='submit'] {
+		background: var(--color-accent);
+		border-color: var(--color-accent);
+		color: var(--color-accent-contrast);
+	}
+
 	ul {
 		list-style: none;
 		padding: 0;
+		margin: 0;
 	}
 
 	.filters {
@@ -159,7 +219,38 @@
 	}
 
 	.filters button.active {
-		background: #333;
-		color: #fff;
+		background: var(--color-accent);
+		color: var(--color-accent-contrast);
+		border-color: var(--color-accent);
+	}
+
+	.actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem;
+	}
+
+	/* Theme-specific form details; the rest of the palette comes from tokens. */
+	:global(.dark) form input::placeholder {
+		color: #7e8794;
+	}
+
+	:global(.dark) button:disabled {
+		opacity: 0.4;
+	}
+
+	@media (max-width: 600px) {
+		form {
+			flex-direction: column;
+			align-items: stretch;
+		}
+
+		.filters {
+			flex-wrap: wrap;
+		}
+
+		.actions button {
+			flex: 1 1 auto;
+		}
 	}
 </style>

@@ -10,23 +10,26 @@
 		onToggle: (id: number) => void;
 		onDelete: (id: number) => void;
 	} = $props();
+
+	let label = $derived(
+		task.priority === 'high' ? '! High' : task.priority === 'medium' ? 'Medium' : 'Low'
+	);
 </script>
 
-<li>
+<li class:done={task.done}>
 	<input
 		type="checkbox"
 		checked={task.done}
 		onchange={() => onToggle(task.id)}
 		aria-label={`Mark "${task.title}" done`}
 	/>
-	<span class:done={task.done}>{task.title}</span>
-	{#if task.priority === 'high'}
-		<span class="priority high">! High</span>
-	{:else if task.priority === 'medium'}
-		<span class="priority medium">Medium</span>
-	{:else}
-		<span class="priority low">Low</span>
-	{/if}
+	<span class="title">{task.title}</span>
+	<span
+		class="priority"
+		class:high={task.priority === 'high'}
+		class:medium={task.priority === 'medium'}
+		class:low={task.priority === 'low'}>{label}</span
+	>
 	<button type="button" onclick={() => onDelete(task.id)}>Delete</button>
 </li>
 
@@ -35,26 +38,82 @@
 		display: flex;
 		align-items: center;
 		gap: 0.5rem;
-		padding: 0.25rem 0;
+		padding: 0.4rem 0;
 	}
 
-	.done {
+	.title {
+		flex: 1;
+		min-width: 0;
+	}
+
+	.done .title {
 		text-decoration: line-through;
-		color: #888;
+		color: var(--color-muted);
 	}
 
 	.priority {
-		font-size: 0.8rem;
-		padding: 0 0.4rem;
-		border-radius: 0.25rem;
-		background: #eee;
+		font-size: 0.75rem;
+		font-weight: 600;
+		padding: 0.1rem 0.45rem;
+		border-radius: 999px;
 	}
 
-	.high {
-		color: #b00;
+	.priority.high {
+		color: var(--priority-high);
+		background: var(--priority-high-bg);
 	}
 
-	.low {
-		color: #555;
+	.priority.medium {
+		color: var(--priority-medium);
+		background: var(--priority-medium-bg);
+	}
+
+	.priority.low {
+		color: var(--priority-low);
+		background: var(--priority-low-bg);
+	}
+
+	button {
+		padding: 0.25rem 0.6rem;
+		border: 1px solid var(--color-border);
+		border-radius: 0.4rem;
+		background: var(--color-surface);
+		cursor: pointer;
+	}
+
+	button:hover {
+		border-color: var(--priority-high);
+		color: var(--priority-high);
+	}
+
+	input[type='checkbox'] {
+		accent-color: var(--color-accent);
+	}
+
+	/* Dark theme: lighter badge text on deeper tints, and surface-matched buttons. */
+	:global(.dark) .priority.high {
+		color: #ff9b93;
+		background: #402320;
+	}
+
+	:global(.dark) .priority.medium {
+		color: #ffc078;
+		background: #3a2b14;
+	}
+
+	:global(.dark) .priority.low {
+		color: #93d99a;
+		background: #1e3523;
+	}
+
+	:global(.dark) button {
+		background: #1c212a;
+		border-color: #333b47;
+		color: #e6e9ee;
+	}
+
+	:global(.dark) button:hover {
+		border-color: #ff9b93;
+		color: #ff9b93;
 	}
 </style>
