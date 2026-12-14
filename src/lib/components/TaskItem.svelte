@@ -1,19 +1,22 @@
 <script lang="ts">
+	import { enhance } from '$app/forms';
+	import { getBoardState } from '../state/board.svelte';
 	import type { Task } from '../types';
 
 	let {
 		task,
 		selected = false,
-		onSelect,
-		onToggle,
-		onDelete
+		onSelect
 	}: {
 		task: Task;
 		selected?: boolean;
 		onSelect: (id: number) => void;
-		onToggle?: (id: number) => void;
-		onDelete?: (id: number) => void;
 	} = $props();
+
+	// Each row reads the shared BoardState for its own pin button; the layout
+	// header reads the same instance for the live pinned count.
+	const board = getBoardState();
+	let pinned = $derived(board.isPinned(task.id));
 
 	let label = $derived(
 		task.priority === 'high' ? '! High' : task.priority === 'medium' ? 'Medium' : 'Low'
@@ -28,35 +31,59 @@
 		tabindex="0"
 		onclick={() => onSelect(task.id)}
 		onkeydown={(event) => {
+			// Ignore keys pressed on the checkbox, pin or delete controls inside
+			// the row; only the row itself should select the task.
+			if (event.target !== event.currentTarget) return;
 			if (event.key === 'Enter' || event.key === ' ') {
 				event.preventDefault();
 				onSelect(task.id);
 			}
 		}}
 	>
-		<input
-			type="checkbox"
-			checked={task.done}
-			disabled={!onToggle}
-			onchange={() => onToggle?.(task.id)}
-			aria-label={`Mark "${task.title}" done`}
-		/>
-		<a class="title" href={`/tasks/${task.id}`}>{task.title}</a>
+		<form method="POST" action="?/toggle" use:enhance class="inline-form">
+			<input type="hidden" name="id" value={task.id} />
+			<input
+				type="checkbox"
+				checked={task.done}
+				onchange={(event) => event.currentTarget.form?.requestSubmit()}
+				aria-label={`Mark "${task.title}" done`}
+			/>
+		</form>
+		<div class="details">
+			<a class="title" href={`/tasks/${task.id}`}>{task.title}</a>
+			<span class="due" class:missing={!task.dueDate}
+				>{task.dueDate ? `Due ${task.dueDate}` : 'No due date'}</span
+			>
+		</div>
 		<span
 			class="priority"
 			class:high={task.priority === 'high'}
 			class:medium={task.priority === 'medium'}
 			class:low={task.priority === 'low'}>{label}</span
 		>
-		{#if onDelete}
+		<button
+			type="button"
+			class="pin"
+			class:pinned
+			aria-pressed={pinned}
+			aria-label={`${pinned ? 'Unpin' : 'Pin'} "${task.title}"`}
+			title={pinned ? 'Unpin task' : 'Pin task'}
+			onclick={(event) => {
+				event.stopPropagation();
+				board.togglePin(task.id);
+			}}
+		>
+			<span aria-hidden="true">📌</span>
+		</button>
+		<form method="POST" action="?/delete" use:enhance class="inline-form">
+			<input type="hidden" name="id" value={task.id} />
 			<button
-				type="button"
+				type="submit"
 				onclick={(event) => {
 					event.stopPropagation();
-					onDelete(task.id);
 				}}>Delete</button
 			>
-		{/if}
+		</form>
 	</div>
 </li>
 
@@ -89,15 +116,34 @@
 		border-left-color: var(--color-accent);
 	}
 
-	.title {
+	.inline-form {
+		display: flex;
+		margin: 0;
+	}
+
+	.details {
+		display: flex;
 		flex: 1;
+		flex-direction: column;
 		min-width: 0;
+	}
+
+	.title {
 		color: inherit;
 		text-decoration: none;
 	}
 
 	.title:hover {
 		text-decoration: underline;
+	}
+
+	.due {
+		color: var(--color-muted);
+		font-size: 0.75rem;
+	}
+
+	.due.missing {
+		font-style: italic;
 	}
 
 	.done .title {
@@ -125,6 +171,24 @@
 	.priority.low {
 		color: var(--priority-low);
 		background: var(--priority-low-bg);
+	}
+
+	.pin {
+		padding: 0.2rem 0.4rem;
+		font-size: 0.85rem;
+		line-height: 1;
+		background: transparent;
+		border-color: transparent;
+		filter: grayscale(1);
+		opacity: 0.55;
+	}
+
+	.pin:hover,
+	.pin.pinned {
+		background: var(--color-bg);
+		border-color: var(--color-accent);
+		filter: none;
+		opacity: 1;
 	}
 
 	button {
@@ -169,5 +233,13 @@
 	:global(.dark) button:hover {
 		border-color: #ff9b93;
 		color: #ff9b93;
+	}
+
+	/* The pin is a toggle, not a destructive action, so it keeps the accent
+	   colour on hover in dark mode too. */
+	:global(.dark) .pin:hover,
+	:global(.dark) .pin.pinned {
+		border-color: var(--color-accent);
+		color: var(--color-accent);
 	}
 </style>

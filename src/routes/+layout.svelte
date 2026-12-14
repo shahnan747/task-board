@@ -1,5 +1,6 @@
 <script lang="ts">
 	import favicon from '#lib/assets/favicon.svg';
+	import { BoardState, setBoardState } from '../lib/state/board.svelte';
 	import { page } from '$app/state';
 	import type { LayoutProps } from './$types';
 
@@ -8,6 +9,24 @@
 	// The theme lives here because the whole page (header, main, footer and
 	// every component inside main) is rendered from this layout.
 	let dark = $state(false);
+
+	// One shared BoardState for this layout instance. The layout wraps both the
+	// header and the board page, so it is the lowest common owner: the header
+	// can show the pinned count while the page and its TaskItems update the
+	// same values. A page-owned state could not update the header, and a
+	// module-level singleton would leak between server requests.
+	const board = new BoardState();
+	setBoardState(board);
+
+	// Restore the remembered search once the client is mounted, then keep the
+	// saved value in sync with what the user types.
+	$effect(() => {
+		board.restoreSearch();
+	});
+
+	$effect(() => {
+		board.saveSearch();
+	});
 </script>
 
 <svelte:head>
@@ -24,6 +43,8 @@
 					>About</a
 				>
 			</nav>
+			<!-- Reads the same BoardState the board page and TaskItems write to. -->
+			<span class="pinned-count" aria-live="polite">Pinned: {board.pinnedIds.length}</span>
 		</div>
 		<button type="button" class="theme-toggle" aria-pressed={dark} onclick={() => (dark = !dark)}>
 			{dark ? 'Light Mode' : 'Dark Mode'}
@@ -130,6 +151,13 @@
 	nav a[aria-current='page'] {
 		color: var(--color-text);
 		font-weight: 600;
+	}
+
+	.pinned-count {
+		color: var(--color-muted);
+		font-size: 0.9rem;
+		font-variant-numeric: tabular-nums;
+		white-space: nowrap;
 	}
 
 	.theme-toggle {

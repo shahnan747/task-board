@@ -2,11 +2,15 @@
 	let {
 		value = $bindable(''),
 		placeholder = 'Search tasks...',
-		maxLength = 40
+		maxLength = 40,
+		// Lets the owner clear its own shared state (BoardState.clearSearch)
+		// instead of only resetting the bound value.
+		onClear
 	}: {
 		value?: string;
 		placeholder?: string;
 		maxLength?: number;
+		onClear?: () => void;
 	} = $props();
 </script>
 
@@ -21,7 +25,7 @@
 	<button
 		type="button"
 		class="clear"
-		onclick={() => (value = '')}
+		onclick={() => (onClear ? onClear() : (value = ''))}
 		disabled={!value}
 		aria-label="Clear search"
 		title="Clear search"

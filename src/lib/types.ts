@@ -7,4 +7,6 @@ export type Task = {
 	title: string;
 	done: boolean;
 	priority: Priority;
+	// Optional due date as YYYY-MM-DD. Missing means "No due date".
+	dueDate?: string;
 };

@@ -4,58 +4,35 @@
 	import SearchBox from '#lib/components/SearchBox.svelte';
 	import TaskItem from '#lib/components/TaskItem.svelte';
 	import TaskStats from '#lib/components/TaskStats.svelte';
+	import { untrack } from 'svelte';
+	import { enhance } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
-	import type { Filter } from '../lib/types';
+	import { getBoardState } from '../lib/state/board.svelte';
 	import type { PageProps } from './$types';
 
-	let { data }: PageProps = $props();
+	let { data, form }: PageProps = $props();
+
+	// Shared UI state from the root layout. The header reads the same instance,
+	// so pinning here updates "Pinned: N" without passing props around.
+	const board = getBoardState();
+
+	// The create action sends back its error plus the values the user typed.
+	// The other actions never send an error, so check for one before using it.
+	type CreateResult = { error: string; title: string; priority: string; dueDate: string };
+	let createResult = $derived(
+		form && typeof form === 'object' && 'error' in form ? (form as CreateResult) : null
+	);
+
+	// The fields start from the values the server sent back, which is what
+	// keeps them filled in when JavaScript is off. With enhance the page does
+	// not reload, so the text the user typed stays in the inputs anyway.
+	let newTitle = $state(untrack(() => createResult?.title ?? ''));
+	let newPriority = $state(untrack(() => createResult?.priority ?? 'medium'));
+	let newDueDate = $state(untrack(() => createResult?.dueDate ?? ''));
 
 	// The tasks are loaded on the server by +page.server.ts, which hands them
 	// to this page as `data`. $derived keeps the list in sync with new data.
 	let tasks = $derived(data.tasks);
-
-	// $state remembers which filter button the user clicked.
-	let filter = $state<Filter>('all');
-
-	// The search text is owned by the board and passed to SearchBox with
-	// bind:value, so the component clears the filter when its x is clicked.
-	let search = $state('');
-
-	// Where the saved search text lives in the browser.
-	const SEARCH_KEY = 'task-board-search';
-
-	function readSavedSearch(): string {
-		// localStorage only exists in the browser, never during SSR.
-		if (typeof localStorage === 'undefined') return '';
-		try {
-			return localStorage.getItem(SEARCH_KEY) ?? '';
-		} catch {
-			// Storage can be blocked (for example in private browsing).
-			return '';
-		}
-	}
-
-	function saveSearch(value: string) {
-		if (typeof localStorage === 'undefined') return;
-		try {
-			localStorage.setItem(SEARCH_KEY, value);
-		} catch {
-			// Ignore a full or blocked storage instead of breaking the board.
-		}
-	}
-
-	// On mount: restore the last search text, so the list comes back filtered.
-	$effect(() => {
-		search = readSavedSearch();
-	});
-
-	// Whenever search changes (typing or the clear x): save the latest value.
-	$effect(() => {
-		saveSearch(search);
-	});
-
-	// The clock is only mounted while this is checked.
-	let showClock = $state(false);
 
 	// Which task row is selected (null when nothing is selected).
 	let selectedId = $state<number | null>(null);
@@ -71,16 +48,27 @@
 	// from Done and Total; $derived keeps it correct automatically.
 	let progress = $derived(total === 0 ? 0 : Math.round((done / total) * 100));
 
-	// The visible list is derived from the full tasks array, the filter and
-	// the search text, so the counters above stay based on every task.
-	let visibleTasks = $derived(
-		tasks.filter((task) => {
+	// The visible list is derived from the full tasks array and the shared
+	// filter/search state, so the counters above stay based on every task.
+	// Pinned tasks are sorted to the top; the sort is stable, so the server
+	// order is kept inside the pinned and unpinned groups.
+	let visibleTasks = $derived.by(() => {
+		const query = board.search.trim().toLowerCase();
+		const matches = tasks.filter((task) => {
 			const matchesFilter =
-				filter === 'all' ? true : filter === 'open' ? !task.done : task.done;
-			const matchesSearch = task.title.toLowerCase().includes(search.trim().toLowerCase());
+				board.filter === 'all'
+					? true
+					: board.filter === 'open'
+						? !task.done
+						: task.done;
+			const matchesSearch = task.title.toLowerCase().includes(query);
 			return matchesFilter && matchesSearch;
-		})
-	);
+		});
+
+		return matches.sort(
+			(a, b) => Number(board.isPinned(b.id)) - Number(board.isPinned(a.id))
+		);
+	});
 
 	// $effect runs side effects after state changes;
 	// here it keeps the browser tab title in sync with "left".
@@ -141,23 +129,60 @@
 
 <div class="clock-row">
 	<label>
-		<input type="checkbox" bind:checked={showClock} />
+		<input type="checkbox" bind:checked={board.showClock} />
 		Show clock
 	</label>
-	{#if showClock}
+	{#if board.showClock}
 		<Clock />
 	{/if}
 </div>
 
 <Card title="Tasks">
+	<form method="POST" action="?/create" use:enhance class="add-form">
+		<label for="new-title">New task</label>
+		<input
+			id="new-title"
+			name="title"
+			type="text"
+			bind:value={newTitle}
+			placeholder="What needs doing?"
+			aria-invalid={createResult ? 'true' : undefined}
+			aria-describedby={createResult ? 'new-title-error' : undefined}
+		/>
+		<div class="add-row">
+			<select name="priority" bind:value={newPriority} aria-label="Priority">
+				<option value="high">High</option>
+				<option value="medium">Medium</option>
+				<option value="low">Low</option>
+			</select>
+			<input
+				type="date"
+				name="dueDate"
+				bind:value={newDueDate}
+				aria-label="Due date (optional)"
+				aria-describedby={createResult ? 'new-title-error' : undefined}
+			/>
+			<button type="submit">Add task</button>
+		</div>
+		{#if createResult}
+			<p id="new-title-error" class="form-error" role="alert">{createResult.error}</p>
+		{/if}
+	</form>
+
 	<div class="search">
-		<SearchBox bind:value={search} />
+		<SearchBox bind:value={board.search} onClear={() => board.clearSearch()} />
 	</div>
 
 	<div class="filters">
-		<button class:active={filter === 'all'} onclick={() => (filter = 'all')}>All</button>
-		<button class:active={filter === 'open'} onclick={() => (filter = 'open')}>Open</button>
-		<button class:active={filter === 'done'} onclick={() => (filter = 'done')}>Done</button>
+		<button class:active={board.filter === 'all'} onclick={() => board.setFilter('all')}>
+			All
+		</button>
+		<button class:active={board.filter === 'open'} onclick={() => board.setFilter('open')}>
+			Open
+		</button>
+		<button class:active={board.filter === 'done'} onclick={() => board.setFilter('done')}>
+			Done
+		</button>
 	</div>
 
 	{#if selectedTask}
@@ -168,7 +193,9 @@
 		<p>No tasks yet</p>
 	{:else if visibleTasks.length === 0}
 		<p>
-			{search.trim() ? `No tasks match "${search.trim()}"` : 'No tasks found for this filter'}
+			{board.search.trim()
+				? `No tasks match "${board.search.trim()}"`
+				: 'No tasks found for this filter'}
 		</p>
 	{:else}
 		<ul>
@@ -230,6 +257,56 @@
 		list-style: none;
 		padding: 0;
 		margin: 0;
+	}
+
+	.add-form {
+		display: flex;
+		flex-direction: column;
+		gap: 0.4rem;
+		margin-bottom: 0.85rem;
+	}
+
+	.add-form label {
+		color: var(--color-muted);
+		font-size: 0.85rem;
+		font-weight: 600;
+	}
+
+	.add-form input,
+	.add-form select {
+		padding: 0.45rem 0.6rem;
+		border: 1px solid var(--color-border);
+		border-radius: 0.4rem;
+		background: var(--color-surface);
+		color: var(--color-text);
+		font: inherit;
+	}
+
+	.add-form input:focus-visible,
+	.add-form select:focus-visible {
+		outline: 2px solid var(--color-accent);
+		outline-offset: 1px;
+	}
+
+	.add-row {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem;
+	}
+
+	.add-row select {
+		flex: 1 1 7rem;
+	}
+
+	.add-row input[type='date'] {
+		flex: 1 1 9rem;
+		min-width: 0;
+	}
+
+	.form-error {
+		margin: 0;
+		color: var(--priority-high);
+		font-size: 0.85rem;
 	}
 
 	.search {

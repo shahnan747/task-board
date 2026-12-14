@@ -1,7 +1,13 @@
 <script lang="ts">
+	import { getBoardState } from '../../../lib/state/board.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
+
+	// The layout owns the one BoardState instance; this page only reads the
+	// same context value, so its pin button and the board header stay in sync.
+	const board = getBoardState();
+	let pinned = $derived(board.isPinned(data.task.id));
 
 	let priorityLabel = $derived(
 		data.task.priority === 'high' ? 'High' : data.task.priority === 'medium' ? 'Medium' : 'Low'
@@ -14,6 +20,16 @@
 
 <h1>{data.task.title}</h1>
 
+<button
+	type="button"
+	class="pin"
+	class:pinned
+	aria-pressed={pinned}
+	onclick={() => board.togglePin(data.task.id)}
+>
+	{pinned ? 'Unpin' : 'Pin'}
+</button>
+
 <dl>
 	<dt>Priority</dt>
 	<dd
@@ -21,6 +37,11 @@
 		class:high={data.task.priority === 'high'}
 		class:medium={data.task.priority === 'medium'}
 		class:low={data.task.priority === 'low'}>{priorityLabel}</dd
+	>
+
+	<dt>Due date</dt>
+	<dd class:missing={!data.task.dueDate}
+		>{data.task.dueDate ?? 'No due date'}</dd
 	>
 
 	<dt>Status</dt>
@@ -33,6 +54,29 @@
 	h1 {
 		margin: 0 0 1rem;
 		font-size: 1.6rem;
+	}
+
+	.pin {
+		margin: 0 0 1rem;
+		padding: 0.45rem 0.8rem;
+		border: 1px solid var(--color-border);
+		border-radius: 0.4rem;
+		background: var(--color-surface);
+		color: var(--color-text);
+		font: inherit;
+		font-size: 0.9rem;
+		cursor: pointer;
+	}
+
+	.pin:hover {
+		border-color: var(--color-accent);
+		color: var(--color-accent);
+	}
+
+	.pin.pinned {
+		background: var(--color-accent);
+		border-color: var(--color-accent);
+		color: var(--color-accent-contrast);
 	}
 
 	dl {
@@ -52,6 +96,11 @@
 
 	dd {
 		margin: 0;
+	}
+
+	dd.missing {
+		color: var(--color-muted);
+		font-style: italic;
 	}
 
 	.priority {
