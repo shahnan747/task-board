@@ -3,12 +3,16 @@
 
 	let {
 		task,
+		selected = false,
+		onSelect,
 		onToggle,
 		onDelete
 	}: {
 		task: Task;
-		onToggle: (id: number) => void;
-		onDelete: (id: number) => void;
+		selected?: boolean;
+		onSelect: (id: number) => void;
+		onToggle?: (id: number) => void;
+		onDelete?: (id: number) => void;
 	} = $props();
 
 	let label = $derived(
@@ -16,29 +20,73 @@
 	);
 </script>
 
-<li class:done={task.done}>
-	<input
-		type="checkbox"
-		checked={task.done}
-		onchange={() => onToggle(task.id)}
-		aria-label={`Mark "${task.title}" done`}
-	/>
-	<a class="title" href={`/tasks/${task.id}`}>{task.title}</a>
-	<span
-		class="priority"
-		class:high={task.priority === 'high'}
-		class:medium={task.priority === 'medium'}
-		class:low={task.priority === 'low'}>{label}</span
+<li class:done={task.done} class:selected>
+	<div
+		class="row"
+		role="button"
+		aria-pressed={selected}
+		tabindex="0"
+		onclick={() => onSelect(task.id)}
+		onkeydown={(event) => {
+			if (event.key === 'Enter' || event.key === ' ') {
+				event.preventDefault();
+				onSelect(task.id);
+			}
+		}}
 	>
-	<button type="button" onclick={() => onDelete(task.id)}>Delete</button>
+		<input
+			type="checkbox"
+			checked={task.done}
+			disabled={!onToggle}
+			onchange={() => onToggle?.(task.id)}
+			aria-label={`Mark "${task.title}" done`}
+		/>
+		<a class="title" href={`/tasks/${task.id}`}>{task.title}</a>
+		<span
+			class="priority"
+			class:high={task.priority === 'high'}
+			class:medium={task.priority === 'medium'}
+			class:low={task.priority === 'low'}>{label}</span
+		>
+		{#if onDelete}
+			<button
+				type="button"
+				onclick={(event) => {
+					event.stopPropagation();
+					onDelete(task.id);
+				}}>Delete</button
+			>
+		{/if}
+	</div>
 </li>
 
 <style>
 	li {
+		margin: 0 -0.4rem;
+	}
+
+	.row {
 		display: flex;
 		align-items: center;
 		gap: 0.5rem;
-		padding: 0.4rem 0;
+		padding: 0.4rem;
+		border-left: 3px solid transparent;
+		border-radius: 0.4rem;
+		cursor: pointer;
+	}
+
+	.row:hover {
+		background: var(--color-bg);
+	}
+
+	.row:focus-visible {
+		outline: 2px solid var(--color-accent);
+		outline-offset: -2px;
+	}
+
+	li.selected .row {
+		background: var(--color-bg);
+		border-left-color: var(--color-accent);
 	}
 
 	.title {

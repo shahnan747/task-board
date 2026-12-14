@@ -4,20 +4,15 @@
 	import SearchBox from '#lib/components/SearchBox.svelte';
 	import TaskItem from '#lib/components/TaskItem.svelte';
 	import TaskStats from '#lib/components/TaskStats.svelte';
-	import { createInitialTasks, tasks as sampleTasks } from '../lib/data/tasks';
-	import type { Filter, Priority, Task } from '../lib/types';
+	import { invalidateAll } from '$app/navigation';
+	import type { Filter } from '../lib/types';
+	import type { PageProps } from './$types';
 
-	// $state makes a variable reactive: changing it re-renders the page.
-	// It wraps the shared in-memory array, so /tasks/[id] sees the same tasks.
-	let tasks = $state<Task[]>(sampleTasks);
+	let { data }: PageProps = $props();
 
-	// $state is also used for the counters, since they change over time.
-	let nextId = $state(4);
-	let nextSampleNumber = $state(1);
-
-	// $state holds what the user types, so the input and Add button stay in sync.
-	let newTitle = $state('');
-	let newPriority = $state<Priority>('medium');
+	// The tasks are loaded on the server by +page.server.ts, which hands them
+	// to this page as `data`. $derived keeps the list in sync with new data.
+	let tasks = $derived(data.tasks);
 
 	// $state remembers which filter button the user clicked.
 	let filter = $state<Filter>('all');
@@ -62,6 +57,10 @@
 	// The clock is only mounted while this is checked.
 	let showClock = $state(false);
 
+	// Which task row is selected (null when nothing is selected).
+	let selectedId = $state<number | null>(null);
+	let selectedTask = $derived(tasks.find((task) => task.id === selectedId) ?? null);
+
 	// $derived is a value computed from other reactive values;
 	// it recalculates automatically whenever tasks change.
 	let total = $derived(tasks.length);
@@ -89,55 +88,50 @@
 		document.title = `Task Board (${left} left)`;
 	});
 
-	function addSampleTask() {
-		tasks.push({
-			id: nextId++,
-			title: `Sample task ${nextSampleNumber++}`,
-			done: false,
-			priority: 'medium'
-		});
+	function selectTask(id: number) {
+		selectedId = id;
 	}
 
-	function addTask() {
-		const title = newTitle.trim();
-		if (!title) return;
-		tasks.push({ id: nextId++, title, done: false, priority: newPriority });
-		newTitle = '';
-	}
+	// True while invalidateAll() runs, so the button can show that the board
+	// is waiting for fresh data from the server.
+	let refreshing = $state(false);
 
-	// The form's submit event would reload the page by default,
-	// so we cancel it and add the task ourselves instead.
-	function handleSubmit(event: SubmitEvent) {
-		event.preventDefault();
-		addTask();
-	}
+	// null until the first effect run, so the server-rendered placeholder and
+	// the first client render match (no hydration mismatch).
+	let loadedAt = $state<Date | null>(null);
+	let loadedTime = $derived(loadedAt ? loadedAt.toLocaleTimeString() : '--:--:--');
 
-	function toggleTask(id: number) {
-		const task = tasks.find((task) => task.id === id);
-		if (task) task.done = !task.done;
-	}
+	// New server data arrives on the first load and again after invalidateAll().
+	// Reading data.tasks here makes the effect re-run whenever that data changes,
+	// which is exactly when we want to stamp the loaded time.
+	$effect(() => {
+		if (data.tasks) {
+			loadedAt = new Date();
+		}
+	});
 
-	function deleteTask(id: number) {
-		tasks = tasks.filter((task) => task.id !== id);
-	}
-
-	function markFirstOpenTaskDone() {
-		const task = tasks.find((task) => !task.done);
-		if (task) task.done = true;
-	}
-
-	function resetTasks() {
-		// Splice the shared array instead of replacing it, so the detail route
-		// still reads the same data.
-		tasks.splice(0, tasks.length, ...createInitialTasks());
-		nextId = 4;
-		nextSampleNumber = 1;
-		newPriority = 'medium';
+	async function refresh() {
+		refreshing = true;
+		try {
+			// Re-runs the load functions for this page on the server.
+			await invalidateAll();
+		} finally {
+			refreshing = false;
+		}
 	}
 </script>
 
 <h1>Task Board</h1>
 <p>Our team's tasks</p>
+
+<div class="refresh-row">
+	<button type="button" onclick={refresh} disabled={refreshing}>
+		{refreshing ? 'Loading...' : 'Refresh'}
+	</button>
+	<p class="loaded" role="status">
+		{refreshing ? 'Refreshing tasks...' : `Last loaded: ${loadedTime}`}
+	</p>
+</div>
 
 <Card title="Stats">
 	<TaskStats {total} {done} {left} />
@@ -155,22 +149,6 @@
 	{/if}
 </div>
 
-<form onsubmit={handleSubmit}>
-	<input
-		bind:value={newTitle}
-		maxlength={60}
-		placeholder={tasks.length === 0 ? 'Add your first task' : 'Enter a task title'}
-		aria-label="New task title"
-	/>
-	<select bind:value={newPriority} aria-label="Priority">
-		<option value="high">High</option>
-		<option value="medium">Medium</option>
-		<option value="low">Low</option>
-	</select>
-	<button type="submit" disabled={!newTitle.trim()}>Add</button>
-</form>
-<p>characters: {newTitle.length}/60</p>
-
 <Card title="Tasks">
 	<div class="search">
 		<SearchBox bind:value={search} />
@@ -182,8 +160,12 @@
 		<button class:active={filter === 'done'} onclick={() => (filter = 'done')}>Done</button>
 	</div>
 
+	{#if selectedTask}
+		<p class="selection">Selected: <strong>{selectedTask.title}</strong></p>
+	{/if}
+
 	{#if tasks.length === 0}
-		<p>No tasks yet - add one above</p>
+		<p>No tasks yet</p>
 	{:else if visibleTasks.length === 0}
 		<p>
 			{search.trim() ? `No tasks match "${search.trim()}"` : 'No tasks found for this filter'}
@@ -191,17 +173,11 @@
 	{:else}
 		<ul>
 			{#each visibleTasks as task (task.id)}
-				<TaskItem {task} onToggle={toggleTask} onDelete={deleteTask} />
+				<TaskItem {task} selected={selectedId === task.id} onSelect={selectTask} />
 			{/each}
 		</ul>
 	{/if}
 </Card>
-
-<div class="actions">
-	<button onclick={addSampleTask}>Add sample task</button>
-	<button onclick={markFirstOpenTaskDone}>Mark first open task done</button>
-	<button onclick={resetTasks}>Reset</button>
-</div>
 
 <style>
 	h1 {
@@ -211,29 +187,6 @@
 
 	p {
 		color: var(--color-muted);
-	}
-
-	form {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.5rem;
-		align-items: center;
-		margin: 1rem 0 0.25rem;
-	}
-
-	form input,
-	form select {
-		padding: 0.5rem 0.6rem;
-		border: 1px solid var(--color-border);
-		border-radius: 0.4rem;
-		background: var(--color-surface);
-		color: var(--color-text);
-		font: inherit;
-	}
-
-	form input {
-		flex: 1 1 14rem;
-		min-width: 0;
 	}
 
 	button {
@@ -251,14 +204,26 @@
 	}
 
 	button:disabled {
-		opacity: 0.5;
-		cursor: not-allowed;
+		opacity: 0.6;
+		cursor: progress;
 	}
 
-	form button[type='submit'] {
-		background: var(--color-accent);
-		border-color: var(--color-accent);
-		color: var(--color-accent-contrast);
+	.refresh-row {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.5rem 1rem;
+		margin: 0 0 1rem;
+	}
+
+	.refresh-row button {
+		min-height: 2.5rem;
+		font-weight: 600;
+	}
+
+	.loaded {
+		margin: 0;
+		font-variant-numeric: tabular-nums;
 	}
 
 	ul {
@@ -269,6 +234,16 @@
 
 	.search {
 		margin-bottom: 0.75rem;
+	}
+
+	.selection {
+		margin: 0 0 0.5rem;
+		font-size: 0.9rem;
+	}
+
+	.selection strong {
+		color: var(--color-text);
+		font-weight: 600;
 	}
 
 	.clock-row {
@@ -304,33 +279,9 @@
 		border-color: var(--color-accent);
 	}
 
-	.actions {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.5rem;
-	}
-
-	/* Theme-specific form details; the rest of the palette comes from tokens. */
-	:global(.dark) form input::placeholder {
-		color: #7e8794;
-	}
-
-	:global(.dark) button:disabled {
-		opacity: 0.4;
-	}
-
 	@media (max-width: 600px) {
-		form {
-			flex-direction: column;
-			align-items: stretch;
-		}
-
 		.filters {
 			flex-wrap: wrap;
-		}
-
-		.actions button {
-			flex: 1 1 auto;
 		}
 	}
 </style>
