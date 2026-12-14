@@ -4,10 +4,12 @@
 	import SearchBox from '#lib/components/SearchBox.svelte';
 	import TaskItem from '#lib/components/TaskItem.svelte';
 	import TaskStats from '#lib/components/TaskStats.svelte';
+	import TipWidget from '#lib/components/TipWidget.svelte';
 	import { untrack } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
 	import { getBoardState } from '../lib/state/board.svelte';
+	import { getErrorManager } from '../lib/state/errors.svelte';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -15,6 +17,9 @@
 	// Shared UI state from the root layout. The header reads the same instance,
 	// so pinning here updates "Pinned: N" without passing props around.
 	const board = getBoardState();
+
+	// App-level error list; toasts are rendered by the layout.
+	const errors = getErrorManager();
 
 	// The create action sends back its error plus the values the user typed.
 	// The other actions never send an error, so check for one before using it.
@@ -107,10 +112,69 @@
 			refreshing = false;
 		}
 	}
+
+	// A fake async request that fails half the time, so the handling can be
+	// practised without a real endpoint.
+	function fakeSync(): Promise<void> {
+		return new Promise((resolve, reject) => {
+			setTimeout(() => {
+				if (Math.random() < 0.5) {
+					reject(new Error('Sync failed: the server did not answer.'));
+				} else {
+					resolve();
+				}
+			}, 600);
+		});
+	}
+
+	type SyncStatus = 'idle' | 'loading' | 'success' | 'error';
+	let syncStatus = $state<SyncStatus>('idle');
+
+	// 1 initial attempt + 2 automatic retries.
+	const MAX_SYNC_ATTEMPTS = 3;
+	let syncAttempt = $state(0);
+
+	async function sync() {
+		syncStatus = 'loading';
+		syncAttempt = 0;
+		let lastError: unknown;
+
+		// Retry loop: keep going while attempts remain. A success returns right
+		// away, so later retries are skipped. Only the final failure leaves the
+		// loop and becomes the error state.
+		for (let attempt = 1; attempt <= MAX_SYNC_ATTEMPTS; attempt++) {
+			syncAttempt = attempt;
+			try {
+				await fakeSync();
+				syncStatus = 'success';
+				return;
+			} catch (error) {
+				lastError = error;
+				// Stay in 'loading' and try again if attempts are left.
+			}
+		}
+
+		syncStatus = 'error';
+		// One toast for the whole failed run, not one per attempt.
+		const reason = lastError instanceof Error ? lastError.message : 'Sync failed.';
+		errors.add(`${reason} (tried ${MAX_SYNC_ATTEMPTS} times)`);
+	}
 </script>
 
 <h1>Task Board</h1>
 <p>Our team's tasks</p>
+
+<!-- A failure inside TipWidget only replaces this box; the rest of the board
+     stays usable. "Try again" recreates the widget from scratch. -->
+<svelte:boundary>
+	<TipWidget />
+	{#snippet failed(_error, reset)}
+		<div class="widget-fallback" role="alert">
+			<p>This widget failed</p>
+			<button type="button" onclick={reset}>Try again</button>
+		</div>
+	{/snippet}
+</svelte:boundary>
 
 <div class="refresh-row">
 	<button type="button" onclick={refresh} disabled={refreshing}>
@@ -119,6 +183,27 @@
 	<p class="loaded" role="status">
 		{refreshing ? 'Refreshing tasks...' : `Last loaded: ${loadedTime}`}
 	</p>
+</div>
+
+<div class="sync-row">
+	<button type="button" onclick={sync} disabled={syncStatus === 'loading'}>
+		{syncStatus === 'loading' ? 'Syncing...' : 'Sync'}
+	</button>
+
+	{#if syncStatus === 'idle'}
+		<p class="sync-status">Not synced yet.</p>
+	{:else if syncStatus === 'loading'}
+		<p class="sync-status" role="status">
+			Syncing... (attempt {syncAttempt} of {MAX_SYNC_ATTEMPTS})
+		</p>
+	{:else if syncStatus === 'success'}
+		<p class="sync-status success" role="status">All changes synced.</p>
+	{:else}
+		<p class="sync-status error" role="alert">
+			Sync failed after {MAX_SYNC_ATTEMPTS} attempts. Your changes are still safe.
+		</p>
+		<button type="button" onclick={sync}>Try again</button>
+	{/if}
 </div>
 
 <Card title="Stats">
@@ -241,6 +326,49 @@
 		align-items: center;
 		gap: 0.5rem 1rem;
 		margin: 0 0 1rem;
+	}
+
+	.sync-row {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.5rem 1rem;
+		margin: 0 0 1rem;
+	}
+
+	.sync-status {
+		margin: 0;
+		font-size: 0.9rem;
+	}
+
+	.sync-status.success {
+		color: var(--priority-low);
+	}
+
+	.sync-status.error {
+		color: var(--priority-high);
+	}
+
+	.widget-fallback {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.5rem 1rem;
+		padding: 0.75rem 1rem;
+		margin: 0 0 1rem;
+		border: 1px solid var(--priority-high);
+		border-radius: var(--radius);
+		background: var(--color-surface);
+	}
+
+	.widget-fallback p {
+		margin: 0;
+		color: var(--priority-high);
+		font-weight: 600;
+	}
+
+	:global(.dark) .widget-fallback p {
+		color: #ff9b93;
 	}
 
 	.refresh-row button {

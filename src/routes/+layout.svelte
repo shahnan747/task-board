@@ -1,6 +1,7 @@
 <script lang="ts">
 	import favicon from '#lib/assets/favicon.svg';
 	import { BoardState, setBoardState } from '../lib/state/board.svelte';
+	import { ErrorManager, setErrorManager } from '../lib/state/errors.svelte';
 	import { page } from '$app/state';
 	import type { LayoutProps } from './$types';
 
@@ -17,6 +18,11 @@
 	// module-level singleton would leak between server requests.
 	const board = new BoardState();
 	setBoardState(board);
+
+	// App-level error messages (shown as toasts below). Components report
+	// failures here; the layout owns the rendering.
+	const errors = new ErrorManager();
+	setErrorManager(errors);
 
 	// Restore the remembered search once the client is mounted, then keep the
 	// saved value in sync with what the user types.
@@ -58,6 +64,23 @@
 	<footer>
 		<p>Created by Shahna</p>
 	</footer>
+
+	<!-- ErrorManager toasts: small, dismissible, and outside the page flow. -->
+	{#if errors.messages.length > 0}
+		<div class="toasts" aria-live="polite">
+			{#each errors.messages as toast (toast.id)}
+				<div class="toast" role="status">
+					<p>{toast.message}</p>
+					<button
+						type="button"
+						class="toast-dismiss"
+						aria-label="Dismiss notification"
+						onclick={() => errors.dismiss(toast.id)}>×</button
+					>
+				</div>
+			{/each}
+		</div>
+	{/if}
 </div>
 
 <style>
@@ -194,5 +217,52 @@
 		margin: 0 auto;
 		padding: 1rem;
 		box-sizing: border-box;
+	}
+
+	.toasts {
+		position: fixed;
+		right: 1rem;
+		bottom: 1rem;
+		z-index: 10;
+		display: flex;
+		flex-direction: column;
+		gap: 0.5rem;
+		max-width: min(22rem, calc(100vw - 2rem));
+	}
+
+	.toast {
+		display: flex;
+		align-items: flex-start;
+		gap: 0.5rem;
+		padding: 0.6rem 0.75rem;
+		background: var(--color-surface);
+		border: 1px solid var(--color-border);
+		border-left: 3px solid var(--priority-high);
+		border-radius: 0.4rem;
+		box-shadow: var(--shadow);
+	}
+
+	.toast p {
+		flex: 1;
+		margin: 0;
+		font-size: 0.9rem;
+	}
+
+	.toast-dismiss {
+		padding: 0;
+		width: 1.4rem;
+		height: 1.4rem;
+		border: none;
+		border-radius: 50%;
+		background: transparent;
+		color: var(--color-muted);
+		font-size: 1.1rem;
+		line-height: 1;
+		cursor: pointer;
+	}
+
+	.toast-dismiss:hover {
+		background: var(--color-border);
+		color: var(--color-text);
 	}
 </style>
